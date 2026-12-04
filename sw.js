@@ -4,7 +4,7 @@
 // baixa a versão nova em segundo plano (ela vale a partir da próxima abertura).
 //
 // Ao publicar uma alteração grande, aumente a VERSAO abaixo.
-const VERSAO = "aurora-inv-v1";
+const VERSAO = "aurora-inv-v2";
 
 const ARQUIVOS = [
   "./",

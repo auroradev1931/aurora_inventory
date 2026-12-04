@@ -110,7 +110,17 @@
         .btn-char { background: var(--kb-extra-bg); color: #333; border-color: #D1D1D6; border-radius: 8px; width: 100%; height: 45px; font-size: 16px; }
         .btn-enter { background: var(--success) !important; color: #FFF !important; border-radius: 12px !important; grid-column: span 3; width: 100%; height: 54px; margin-top: 8px; font-weight: bold; font-size: 16px; border: none; cursor: pointer; }
 
-        #loading-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; }
+        #loading-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 99999; }
+        .prog-caixa { background: #FFF; border-radius: 12px; padding: 22px 24px; width: 420px; max-width: 90%; text-align: center; box-sizing: border-box; }
+        .prog-titulo { font-size: 16px; font-weight: 800; color: #3A3A3C; margin-bottom: 14px; }
+        .prog-trilho { width: 100%; height: 26px; background: #E5E5EA; border-radius: 13px; overflow: hidden; }
+        .prog-barra { height: 100%; width: 0%; background: var(--primary); border-radius: 13px; transition: width 0.2s; }
+        .prog-pct { font-size: 28px; font-weight: 900; color: var(--primary); margin-top: 10px; }
+        .prog-texto { font-size: 14px; color: #555; margin-top: 4px; min-height: 18px; }
+        .scan-wrap { position: relative; }
+        .scan-wrap .input-barra { padding-right: 52px; }
+        .btn-limpar-scan { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 42px; height: 34px; border: none; border-radius: 6px; background: #444; color: #FFF; font-size: 20px; font-weight: 900; line-height: 1; cursor: pointer; }
+        .btn-limpar-scan:active { background: var(--danger); }
         .spinner { width: 50px; height: 50px; border: 6px solid #f3f3f3; border-top: 6px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         #msg-sucesso { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.9); color: white; padding: 12px 25px; border-radius: 30px; display: none; z-index: 1000; }
@@ -157,7 +167,26 @@
     </div>
 </div>
 
-<div id="loading-overlay"><div class="spinner"></div><p style="margin-top:15px; font-weight:bold;">PROCESSANDO...</p></div>
+<!-- Escolha de item quando o mesmo código de barras está em mais de um item -->
+<div id="modal-escolha" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%;
+     background:rgba(0,0,0,0.6); justify-content:center; align-items:center; z-index:100000;">
+    <div style="background:white; padding:20px; border-radius:12px; width:440px; max-height:80%; overflow-y:auto; text-align:center;">
+        <div style="font-size:17px; font-weight:700;">⚠️ Código em mais de um item</div>
+        <div style="font-size:14px; color:#555; margin-top:6px;">O código <b id="escolha-codigo"></b> está cadastrado nos itens abaixo. Toque no item correto:</div>
+        <div id="escolha-lista"></div>
+        <button onclick="fecharEscolha(); limparColColeta();"
+                style="width:100%; height:46px; margin-top:14px; border:none; border-radius:8px; background:#ccc; font-size:16px; font-weight:700;">CANCELAR</button>
+    </div>
+</div>
+
+<div id="loading-overlay">
+    <div class="prog-caixa">
+        <div class="prog-titulo" id="prog-titulo">PROCESSANDO...</div>
+        <div class="prog-trilho"><div class="prog-barra" id="prog-barra"></div></div>
+        <div class="prog-pct" id="prog-pct">0%</div>
+        <div class="prog-texto" id="prog-texto"></div>
+    </div>
+</div>
 <div id="msg-sucesso">Registro Salvo! ✅</div>
 
 <div class="container-master">
@@ -190,15 +219,20 @@
     </div>
 
     <div class="card">
-        <div class="title">Coleta de Dados - v1.7</div>
+        <div class="title">Coleta de Dados - v1.8</div>
 
         <div class="group">
             <label>Código de Barras / ID:</label>
-            <input type="text" 
-                   id="scan_item" 
-                   class="input-barra" 
-                   autocomplete="off"
-                   tabindex="0">
+            <div class="scan-wrap">
+                <input type="text" 
+                       id="scan_item" 
+                       class="input-barra" 
+                       autocomplete="off"
+                       tabindex="0">
+                <!-- onmousedown evita que o campo perca o foco (leitor continua pronto) -->
+                <button type="button" class="btn-limpar-scan" title="Apagar código"
+                        onmousedown="event.preventDefault()" onclick="limparScan()">✕</button>
+            </div>
         </div>
 
 
@@ -330,22 +364,37 @@
     const sequenciaCampos = ["scan_item", "num_lote", "in_p", "in_c", "qtd_total", "btn-salvar-final"];
 
     // Inicialização do Banco
-    const request = indexedDB.open("DB_WEB360", 3);
+    // v4: índice "idx_ean13" para busca instantânea (sem varrer a lista toda)
+    const request = indexedDB.open("DB_WEB360", 4);
+    let precisaReimportar = false;
+
+    // EAN de 14 posições -> remove o 1º caractere (mesma regra antiga de comparação)
+    function ean13De(ean) {
+        return (ean && ean.length === 14) ? ean.substring(1) : (ean || "");
+    }
 
     request.onupgradeneeded = function (e) {
 
         const db = e.target.result;
+        const txUp = e.target.transaction;
 
         // ITENS
+        // Lista de itens de versão antiga (sem idx_ean13): recria a tabela.
+        // Converter item a item levava vários minutos; reimportar o CSV leva segundos.
+        // As LEITURAS (movs) não são tocadas.
+        if (db.objectStoreNames.contains("itens") &&
+            !txUp.objectStore("itens").indexNames.contains("idx_ean13")) {
+            db.deleteObjectStore("itens");
+            precisaReimportar = true;
+        }
         if (!db.objectStoreNames.contains("itens")) {
             const store = db.createObjectStore("itens", {
                 keyPath: "pk",
                 autoIncrement: true
             });
-
             store.createIndex("idx_ean", "ean", { unique: false });
             store.createIndex("idx_id", "id", { unique: false });
-            store.createIndex("idx_des", "des", { unique: false });
+            store.createIndex("idx_ean13", "ean13", { unique: false });
         }
 
         // MOVIMENTOS
@@ -376,6 +425,9 @@
         document.getElementById('cod_dep').addEventListener('change', triggerAcumulado);
         document.getElementById('num_lote').addEventListener('input', triggerAcumulado);
         document.getElementById('cod_loc').addEventListener('change', triggerAcumulado);
+        if (precisaReimportar) {
+            mostrarAlerta("O app foi atualizado para leitura mais rápida.\n\nImporte novamente a LISTA DE ITENS (CSV).\n\nAs leituras já feitas foram mantidas.");
+        }
     };
 
 
@@ -386,7 +438,7 @@
             e.preventDefault(); // Impede o navegador de pular campo sozinho
             e.stopImmediatePropagation(); // Impede outros scripts de interferirem
             // Com a janela de confirmação aberta, ignora Enter/Tab (evita confirmar sem querer pelo leitor)
-            if (confirmacaoAberta()) return;
+            if (confirmacaoAberta() || escolhaAberta()) return;
             simularEnter();
         }
     }, true); // O 'true' é vital: captura o evento na descida
@@ -463,40 +515,59 @@
             ? barraOriginal.substring(1) 
             : barraOriginal;
 
+        // Busca pelos ÍNDICES do banco (instantâneo, mesmo com centenas de milhares de linhas)
+        // Procura: código do item, EAN exato e EAN normalizado (14 -> 13 posições)
         const tx = db.transaction(['itens'], 'readonly');
         const store = tx.objectStore('itens');
+        const achados = [];
 
-        store.getAll().onsuccess = (ev) => {
+        store.index('idx_id').getAll(barraOriginal).onsuccess = (e) => achados.push(...e.target.result);
+        store.index('idx_ean').getAll(barraOriginal).onsuccess = (e) => achados.push(...e.target.result);
+        store.index('idx_ean13').getAll(barra13).onsuccess = (e) => achados.push(...e.target.result);
 
-            const lista = ev.target.result;
+        tx.oncomplete = () => {
+            // um registro por item (o primeiro importado), na ordem de importação
+            achados.sort((a, b) => a.pk - b.pk);
+            const porItem = new Map();
+            achados.forEach(r => { if (!porItem.has(r.id)) porItem.set(r.id, r); });
+            const itens = [...porItem.values()];
 
-            const encontrado = lista.find(i => {
-
-                if (!i.ean) return false;
-
-                const eanBanco = i.ean.toUpperCase();
-
-                const eanBanco13 = eanBanco.length === 14
-                    ? eanBanco.substring(1)
-                    : eanBanco;
-
-                return (
-                    i.id === barraOriginal ||
-                    eanBanco === barraOriginal ||
-                    eanBanco13 === barraOriginal ||
-                    eanBanco === barra13 ||
-                    eanBanco13 === barra13
-                );
-            });
-
-            if (encontrado) {
-                processarItem(encontrado, loteDaBarra);
+            if (itens.length === 1) {
+                processarItem(itens[0], loteDaBarra);
+            } else if (itens.length > 1) {
+                // mesmo código cadastrado em itens diferentes: operador escolhe
+                if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+                escolherItem(barraOriginal, itens, (r) => processarItem(r, loteDaBarra));
             } else {
                 mostrarAlerta("Item não cadastrado!");
                 input.value = "";
                 input.focus();
             }
         };
+    }
+
+    // Janela para escolher o item quando o mesmo código pertence a mais de um item
+    function escolherItem(codigo, itens, aoEscolher) {
+        const lista = document.getElementById('escolha-lista');
+        lista.innerHTML = "";
+        itens.forEach(r => {
+            const b = document.createElement('button');
+            b.className = "side-btn";
+            b.style.cssText = "text-align:left; color:#000; font-size:15px; padding:12px; margin-top:8px;";
+            b.innerText = r.id + " — " + (r.des || "");
+            b.onclick = () => { fecharEscolha(); aoEscolher(r); };
+            lista.appendChild(b);
+        });
+        document.getElementById('escolha-codigo').innerText = codigo;
+        document.getElementById('modal-escolha').style.display = 'flex';
+    }
+
+    function fecharEscolha() {
+        document.getElementById('modal-escolha').style.display = 'none';
+    }
+
+    function escolhaAberta() {
+        return document.getElementById('modal-escolha').style.display === 'flex';
     }
 
 
@@ -688,6 +759,14 @@
     });
 
 
+    // Botão X: apaga só o código de barras e deixa o campo pronto para nova leitura
+    function limparScan() {
+        const scan = document.getElementById('scan_item');
+        scan.value = "";
+        focusEl = scan;
+        scan.focus();
+    }
+
     function inverterSinal() { 
         let el = document.getElementById('qtd_total'); 
         let valorAtual = parseFloat(el.value.replace(',', '.')) || 0;
@@ -750,38 +829,86 @@
     function triggerAcumulado() { if (document.getElementById('cod_item').value) atualizarAcumulado(); }
 
 
-    // Importação de CSV
-    document.getElementById("file-input").addEventListener("change", function (e) {
+    // ---------- BARRA DE PROGRESSO ----------
+    function progressoAbrir(titulo) {
+        document.getElementById("prog-titulo").innerText = titulo;
+        progresso(0, "Iniciando...");
+        document.getElementById("loading-overlay").style.display = "flex";
+    }
 
-        const overlay = document.getElementById("loading-overlay");
-        overlay.style.display = "flex";
+    function progresso(pct, texto) {
+        pct = Math.max(0, Math.min(100, pct));
+        document.getElementById("prog-barra").style.width = pct.toFixed(1) + "%";
+        document.getElementById("prog-pct").innerText = Math.floor(pct) + "%";
+        if (texto !== undefined) document.getElementById("prog-texto").innerText = texto;
+    }
+
+    function progressoFechar() {
+        document.getElementById("loading-overlay").style.display = "none";
+    }
+
+    // dá tempo para a tela desenhar a barra
+    const pausa = () => new Promise(r => setTimeout(r, 0));
+
+    function txConcluida(tx) {
+        return new Promise((res, rej) => {
+            tx.oncomplete = () => res();
+            tx.onerror = () => rej(tx.error);
+            tx.onabort = () => rej(tx.error || new Error("Gravação cancelada pelo navegador"));
+        });
+    }
+
+    const fmt = (n) => n.toLocaleString("pt-BR");
+
+
+    // Importação de CSV (lista de itens do ERP)
+    document.getElementById("file-input").addEventListener("change", async function (e) {
 
         const file = e.target.files[0];
-        if (!file) {
-            overlay.style.display = "none";
-            return;
-        }
+        e.target.value = ""; // permite importar o mesmo arquivo de novo
+        if (!file) return;
 
-        const reader = new FileReader();
+        progressoAbrir("IMPORTANDO ITENS");
 
-        reader.onload = function (ev) {
+        try {
+            // 1) Leitura do arquivo: 0 a 10%
+            const buffer = await new Promise((res, rej) => {
+                const reader = new FileReader();
+                reader.onprogress = (ev) => {
+                    if (ev.lengthComputable) progresso(ev.loaded / ev.total * 10, "Lendo arquivo...");
+                };
+                reader.onload = () => res(reader.result);
+                reader.onerror = () => rej(reader.error);
+                reader.readAsArrayBuffer(file);
+            });
 
-            const tx = db.transaction(["itens"], "readwrite");
-            const store = tx.objectStore("itens");
+            progresso(10, "Preparando dados...");
+            await pausa();
 
-            const linhas = ev.target.result.split(/\r?\n/);
+            // O ERP gera o arquivo em Windows-1252 (Ç, °, acentos). Tenta UTF-8; se falhar, usa Windows-1252.
+            let texto;
+            try { texto = new TextDecoder("utf-8", { fatal: true }).decode(buffer); }
+            catch (_) { texto = new TextDecoder("windows-1252").decode(buffer); }
 
-            let contador = 0;
+            const linhas = texto.split(/\r?\n/);
 
-            linhas.forEach((line) => {
+            // 2) Conversão das linhas: 10 a 20%
+            const registros = [];
+            for (let i = 0; i < linhas.length; i++) {
+                const line = linhas[i];
 
-                if (!line.trim()) return;
+                if (i % 20000 === 0) {
+                    progresso(10 + (i / linhas.length) * 10, "Preparando dados...");
+                    await pausa();
+                }
+
+                if (!line.trim()) continue;
 
                 const p = line.split(";");
-                if (p.length < 7) return;
+                if (p.length < 7) continue;
 
                 let id = (p[0] || "").trim().replace(/"/g, "");
-                if (id.toUpperCase() === "IT-CODIGO") return;
+                if (id.toUpperCase() === "IT-CODIGO") continue;
 
                 let des = (p[1] || "").trim().replace(/"/g, "");
                 let um = (p[2] || "").trim().replace(/"/g, "");
@@ -796,89 +923,150 @@
                 let fP = parseFloat((p[5] || "0").replace(",", ".")) || 0;
                 let fC = parseFloat((p[6] || "0").replace(",", ".")) || 0;
 
-                store.add({
+                registros.push({
                     id: id,
                     des: des,
                     um: um,
                     indLote: ind,
                     ean: ean,
+                    ean13: ean13De(ean),
                     fP: fP,
                     fC: fC
                 });
+            }
 
-                contador++;
-            });
+            if (registros.length === 0) {
+                throw new Error("Nenhum item válido no arquivo.\n(esperado: 7 colunas separadas por ;)");
+            }
 
-            tx.oncomplete = function () {
-                overlay.style.display = "none";
-                mostrarAlerta("Importação concluída! Registros: " + contador);
-            };
+            // 3) Gravação no banco em lotes: 20 a 100%
+            // A lista do ERP substitui a anterior (evita itens duplicados a cada importação)
+            progresso(20, "Limpando lista anterior...");
+            const txLimpa = db.transaction(["itens"], "readwrite");
+            txLimpa.objectStore("itens").clear();
+            await txConcluida(txLimpa);
 
-            tx.onerror = function (err) {
-                overlay.style.display = "none";
-                console.error(err);
-                mostrarAlerta("Erro na importação.");
-            };
-        };
+            const LOTE = 5000;
+            const total = registros.length;
+            for (let i = 0; i < total; i += LOTE) {
+                const tx = db.transaction(["itens"], "readwrite");
+                const store = tx.objectStore("itens");
+                const fim = Math.min(i + LOTE, total);
+                for (let j = i; j < fim; j++) store.add(registros[j]);
+                await txConcluida(tx);
+                progresso(20 + (fim / total) * 80, "Gravando " + fmt(fim) + " de " + fmt(total) + " itens...");
+            }
 
-        reader.readAsText(file, "UTF-8");
+            progresso(100, "Concluído!");
+            await pausa();
+            progressoFechar();
+            mostrarAlerta("Importação concluída!\nRegistros: " + fmt(total) + "\n(lista anterior substituída)");
+
+        } catch (err) {
+            progressoFechar();
+            console.error(err);
+            mostrarAlerta("❌ Erro na importação:\n" + ((err && err.message) || err) + "\n\nImporte o arquivo novamente.");
+        }
     });
 
 
-    function exportar() {
-        db.transaction(['movs']).objectStore('movs').getAll().onsuccess = (e) => {
-            const registros = e.target.result;
-            if (!registros || registros.length === 0) {
+    async function exportar() {
+
+        progressoAbrir("EXPORTANDO LEITURAS");
+
+        try {
+            const total = await new Promise((res, rej) => {
+                const req = db.transaction(['movs']).objectStore('movs').count();
+                req.onsuccess = () => res(req.result);
+                req.onerror = () => rej(req.error);
+            });
+
+            if (!total) {
+                progressoFechar();
                 mostrarAlerta("Nenhum registro para exportar.");
                 return;
             }
 
+            // 1) Leitura das leituras: 0 a 70%
             // Agrupa registros por DEP|LOC|ITEM|LOTE
             const agrupado = {};
-            registros.forEach(r => {
-                const chave = `${r.dep}|${r.loc}|${r.item}|${r.lote || ''}`;
-                if (!agrupado[chave]) agrupado[chave] = { dep: r.dep, loc: r.loc, cont: 1, item: r.item, lote: r.lote || '', total: 0 };
-                agrupado[chave].total += parseFloat(r.qtd) || 0;
+            let lidos = 0;
+            await new Promise((res, rej) => {
+                const req = db.transaction(['movs']).objectStore('movs').openCursor();
+                req.onsuccess = (ev) => {
+                    const cur = ev.target.result;
+                    if (!cur) return res();
+                    const r = cur.value;
+                    const chave = `${r.dep}|${r.loc}|${r.item}|${r.lote || ''}`;
+                    if (!agrupado[chave]) agrupado[chave] = { dep: r.dep, loc: r.loc, cont: 1, item: r.item, lote: r.lote || '', total: 0 };
+                    agrupado[chave].total += parseFloat(r.qtd) || 0;
+                    lidos++;
+                    if (lidos % 100 === 0 || lidos === total) {
+                        progresso(lidos / total * 70, "Lendo " + fmt(lidos) + " de " + fmt(total) + " leituras...");
+                    }
+                    cur.continue();
+                };
+                req.onerror = () => rej(req.error);
             });
 
-            // Monta CSV
-            let csv = "";
-            Object.values(agrupado).forEach(r => {
+            // 2) Montagem do CSV: 70 a 90%
+            progresso(70, "Gerando arquivo...");
+            await pausa();
+            const grupos = Object.values(agrupado);
+            const partes = [];
+            for (let i = 0; i < grupos.length; i++) {
+                const r = grupos[i];
                 let qtdFormatada = r.total.toFixed(3).replace('.', ',').replace(/\,?0+$/, '');
-                csv += `${r.dep};${r.loc};${r.cont};${r.item};${r.lote};${qtdFormatada}\n`;
-            });
+                partes.push(`${r.dep};${r.loc};${r.cont};${r.item};${r.lote};${qtdFormatada}\n`);
+                if (i % 5000 === 0) {
+                    progresso(70 + (i / grupos.length) * 20, "Gerando arquivo...");
+                    await pausa();
+                }
+            }
+            const csv = partes.join("");
+
+            progresso(90, "Salvando arquivo...");
+            await pausa();
 
             const fileName = `AURORA_INVENTARIO_${Date.now()}.csv`;
+            const resumo = fmt(grupos.length) + " linhas (" + fmt(total) + " leituras)";
 
-            try {
-                if (window.FullyKiosk && FullyKiosk.saveFile) {
-                    // Base64 para Fully Kiosk
-                    const csvBase64 = btoa(unescape(encodeURIComponent(csv)));
+            if (window.FullyKiosk && FullyKiosk.saveFile) {
+                // Base64 para Fully Kiosk
+                const csvBase64 = btoa(unescape(encodeURIComponent(csv)));
 
-                    // Salva na pasta Download do dispositivo
-                    FullyKiosk.saveFile("Download/" + fileName, csvBase64, "text/csv", function(success){
-                        if(success){
-                            mostrarAlerta("✅ CSV exportado com sucesso em: Download/" + fileName);
-                        } else {
-                            mostrarAlerta("❌ Falha ao salvar CSV no Fully Kiosk");
-                        }
-                    });
+                // Salva na pasta Download do dispositivo
+                FullyKiosk.saveFile("Download/" + fileName, csvBase64, "text/csv", function(success){
+                    progresso(100, "Concluído!");
+                    progressoFechar();
+                    if(success){
+                        mostrarAlerta("✅ CSV exportado com sucesso em: Download/" + fileName + "\n" + resumo);
+                    } else {
+                        mostrarAlerta("❌ Falha ao salvar CSV no Fully Kiosk");
+                    }
+                });
 
-                } else {
-                    // Fallback navegador
-                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                    const link = document.createElement('a');
-                    link.href = URL.createObjectURL(blob);
-                    link.download = fileName;
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-                }
-            } catch (err) {
-                mostrarAlerta("Erro ao exportar CSV: " + err.message);
+            } else {
+                // Navegador: baixa o arquivo
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = fileName;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+
+                progresso(100, "Concluído!");
+                await pausa();
+                progressoFechar();
+                mostrarAlerta("✅ CSV exportado:\n" + fileName + "\n" + resumo);
             }
-        };
+        } catch (err) {
+            progressoFechar();
+            console.error(err);
+            mostrarAlerta("❌ Erro ao exportar CSV:\n" + ((err && err.message) || err));
+        }
     }
 
 
