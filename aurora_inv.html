@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-visual">
+    <!-- Permite abrir em tela cheia ao "Adicionar à tela inicial" (Android/iPad) -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#F2F2F7">
+    <title>INVENTARIO AURORA</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <style>
+        :root { 
+            --primary: #007AFF; --success: #34C759; --danger: #FF3B30; 
+            --bg: #F2F2F7; --card: #FFFFFF; --border: #C6C6C8;
+            --kb-bg: #E1F5FE; --kb-text: #01579B; 
+            --kb-extra-bg: #F0F0F0;
+        }
+        
+        html { height: 100%; overflow: hidden; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            margin: 0;
+            /* Ocupa exatamente a área visível real (com ou sem barra do navegador / tela cheia).
+               --app-h é atualizado via JS a cada resize; 100dvh é o fallback. */
+            height: 100vh;
+            height: var(--app-h, 100dvh);
+            padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
+                     max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+            color: #000;
+            overflow: hidden;
+            box-sizing: border-box;
+            overscroll-behavior: none;
+            -webkit-text-size-adjust: 100%;
+            touch-action: manipulation; /* evita zoom por duplo toque */
+        }
+
+        .container-master { display: grid; grid-template-columns: 210px minmax(0, 1fr) 270px; grid-template-rows: minmax(0, 1fr); gap: 8px; height: 100%; }
+
+        .card {
+            background: var(--card); border-radius: 10px; border: 1px solid var(--border);
+            padding: 8px; display: flex; flex-direction: column;
+            box-sizing: border-box;
+            height: 100%; min-height: 0;
+            overflow-y: auto; -webkit-overflow-scrolling: touch;
+        }
+
+        .col-right { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; }
+        .col-right .card { height: auto; flex: 0 0 auto; overflow: visible; }
+
+        /* Tablet em pé / telas estreitas */
+        @media (max-width: 900px) {
+            .container-master { grid-template-columns: 180px minmax(0, 1fr) 220px; gap: 6px; }
+            .btn-num { width: 100% !important; }
+        }
+
+        .title { font-size: 11px; font-weight: 700; margin-bottom: 6px; color: #8E8E93; text-transform: uppercase; text-align: center; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; justify-content: center; gap: 5px; }
+        
+        .status-db { width: 10px; height: 10px; border-radius: 50%; background: #FFCC00; display: inline-block; border: 1px solid rgba(0,0,0,0.1); }
+        .status-online { background: var(--success) !important; box-shadow: 0 0 8px var(--success); }
+
+        .group { margin-bottom: 6px; }
+        label { display: block; font-size: 12px; font-weight: 700; color: #3A3A3C; margin-bottom: 2px; }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 6px;     
+            border: 1px solid var(--border);
+            border-radius: 5px;  
+            font-size: 15px;    
+            outline: none;
+            box-sizing: border-box;
+            background: #FFF;
+        }
+
+        .input-fator { background: lightyellow !important; font-weight: bold; color: #555; }
+        input:disabled { background: #EBEBEB !important; color: #999; cursor: not-allowed; }
+        .input-barra { background: #000 !important; color: white !important; font-family: monospace; font-weight: bold; font-size: 16px; height: 40px; border: 2px solid #333; }
+        .input-um { background: #0040DD !important; color: white !important; text-align: center; font-weight: bold; }
+        .input-lida { background: purple !important; color: white !important; font-size: 26px; text-align: center; font-weight: 800; border: 2px solid purple; height: 50px; flex: 1; }
+
+        .side-btn { width: 100%; padding: 10px 8px; margin-top: 5px; border-radius: 5px; border: 1px solid var(--border); font-size: 13px; font-weight: 700; background: #FFF; color: var(--primary); cursor: pointer; }
+        .btn-gravar { background: var(--primary); color: #FFF; height: 60px; border: none; cursor: pointer; border-radius: 8px; width: 100%; font-weight: 900; font-size: 20px; margin-top: 8px; }
+        
+        .btn-inv-sinal { background: #3A3A3C; color: #FFF; border: none; border-radius: 6px; width: 60px; font-weight: bold; font-size: 18px; cursor: pointer; }
+
+        .numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 4px; }
+        .char-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 4px; }
+        
+        .btn-num, .btn-char { 
+            background: #4492a9; 
+            color: white; 
+            border: 1px solid #4492a9; 
+            border-radius: 20%; 
+            width: 60px;
+            height: 55px; 
+            font-size: 20px; 
+            font-weight: 700; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            cursor: pointer; 
+            margin: 0 auto; 
+        }
+        .btn-char { background: var(--kb-extra-bg); color: #333; border-color: #D1D1D6; border-radius: 8px; width: 100%; height: 45px; font-size: 16px; }
+        .btn-enter { background: var(--success) !important; color: #FFF !important; border-radius: 12px !important; grid-column: span 3; width: 100%; height: 54px; margin-top: 8px; font-weight: bold; font-size: 16px; border: none; cursor: pointer; }
+
+        #loading-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.8); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; }
+        .spinner { width: 50px; height: 50px; border: 6px solid #f3f3f3; border-top: 6px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        #msg-sucesso { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.9); color: white; padding: 12px 25px; border-radius: 30px; display: none; z-index: 1000; }
+    </style>
+</head>
+<body>
+
+<div id="custom-alert" style="
+    display:none;
+    position:fixed;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    background:rgba(0,0,0,0.6);
+    justify-content:center;
+    align-items:center;
+    z-index:999999;
+">
+    <div style="
+        background:white;
+        padding:25px;
+        border-radius:10px;
+        width:300px;
+        text-align:center;
+        font-size:18px;
+    ">
+        <div id="alert-message"></div>
+        <button onclick="fecharAlerta()" style="margin-top:15px;padding:8px 20px;">OK</button>
+    </div>
+</div>
+
+<!-- Janela de confirmação própria (substitui o confirm() do navegador, que derruba a tela cheia) -->
+<div id="custom-confirm" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%;
+     background:rgba(0,0,0,0.6); justify-content:center; align-items:center; z-index:100000;">
+    <div style="background:white; padding:25px; border-radius:12px; width:320px; text-align:center; font-size:18px;">
+        <div id="confirm-message" style="font-weight:600; white-space:pre-line;"></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px;">
+            <button onclick="responderConfirmacao(false)"
+                    style="height:50px; border:none; border-radius:8px; background:#ccc; font-size:16px; font-weight:700;">CANCELAR</button>
+            <button id="confirm-ok" onclick="responderConfirmacao(true)"
+                    style="height:50px; border:none; border-radius:8px; background:var(--danger); color:#fff; font-size:16px; font-weight:700;">CONFIRMAR</button>
+        </div>
+    </div>
+</div>
+
+<div id="loading-overlay"><div class="spinner"></div><p style="margin-top:15px; font-weight:bold;">PROCESSANDO...</p></div>
+<div id="msg-sucesso">Registro Salvo! ✅</div>
+
+<div class="container-master">
+
+    <div class="card">
+        <div class="title"><span id="db-led" class="status-db"></span> Configuração</div>
+        <div class="group"><label>Estabelecimento:</label><input type="text" id="cod_estab" inputmode="none"></div>
+        <div class="group"><label>Data:</label><input type="date" id="dt_inv"></div>
+        <div class="group">
+            <label>Depósito:</label>
+            <select id="cod_dep"><option value=""></option>
+                                 <option value="ALC">ALC</option>
+                                 <option value="ALM">ALM</option>
+                                 <option value="CAN">CAN</option>
+                                 <option value="EXP">EXP</option>
+                                 <option value="RET">RET</option>
+            </select>
+        </div>
+        <div class="group"><label>Localização:</label><select id="cod_loc" onchange="triggerAcumulado()"></select></div>
+        
+        <div style="margin-top: auto;">
+            <input type="file" id="file-input" accept=".csv" style="display:none;">
+            <button class="side-btn" id="btn-fullscreen" style="background: gray; color: white;" onclick="toggleFullscreen()">Maximizar Tela</button>
+            <button class="side-btn" onclick="limparColColeta()">LIMPAR TELA</button>
+            <button class="side-btn" style="background: #5856D6; color: white;" onclick="abrirModalLeituras()">📋 VER LEITURAS</button>
+            <button class="side-btn" onclick="document.getElementById('file-input').click()">IMPORTAR ITENS (CSV)</button>
+            <button class="side-btn" onclick="exportar()">EXPORTAR CSV</button>
+            <button class="side-btn" style="color:var(--danger);" onclick="resetarBanco()">RESET DB</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="title">Coleta de Dados - v1.7</div>
+
+        <div class="group">
+            <label>Código de Barras / ID:</label>
+            <input type="text" 
+                   id="scan_item" 
+                   class="input-barra" 
+                   autocomplete="off"
+                   tabindex="0">
+        </div>
+
+
+        <div style="display: grid; grid-template-columns: 1fr 60px; gap: 6px;">
+            <div class="group"><label>Cód. Item:</label><input type="text" id="cod_item" readonly></div>
+            <div class="group"><label>UM:</label><input type="text" id="cod_um" class="input-um" readonly></div>
+        </div>
+        <div class="group"><label>Descrição:</label><textarea id="des_item" readonly style="height:38px; font-size:16px;"></textarea></div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="group"><label>Lote:</label><input type="text" id="num_lote" inputmode="none" onchange="triggerAcumulado()"></div>
+            <div class="group"><label>Acumulado:</label><input type="text" id="qtd_acum" style="background:yellow; color:black; text-align:center; font-weight:bold;" readonly value="0"></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="group"><label>Qtd por Pallet:</label><input type="text" id="fact_p" class="input-fator" value="0" oninput="calc()" inputmode="none"></div>
+            <div class="group"><label>Qtd por Caixa:</label><input type="text" id="fact_c" class="input-fator" value="0" inputmode="none" readonly></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div class="group"><label>Qtde de Pallets:</label><input type="text" id="in_p" value="0" oninput="calc()" inputmode="none"></div>
+            <div class="group"><label>Qtde de Caixas:</label><input type="text" id="in_c" value="0" oninput="calc()" inputmode="none"></div>
+        </div>
+
+        <label>Total Lida:</label>
+        <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+            <input type="text" id="qtd_total" class="input-lida" value="0" inputmode="none">
+            <button class="btn-inv-sinal" onclick="inverterSinal()">+/-</button>
+        </div>
+        <button id="btn-salvar-final" class="btn-gravar" onclick="salvar()">GRAVAR REGISTRO</button>
+    </div>
+
+    <div class="col-right">
+        <div class="card">
+            <div class="numpad">
+                <button class="btn-num" onclick="num('1')">1</button><button class="btn-num" onclick="num('2')">2</button><button class="btn-num" onclick="num('3')">3</button>
+                <button class="btn-num" onclick="num('4')">4</button><button class="btn-num" onclick="num('5')">5</button><button class="btn-num" onclick="num('6')">6</button>
+                <button class="btn-num" onclick="num('7')">7</button><button class="btn-num" onclick="num('8')">8</button><button class="btn-num" onclick="num('9')">9</button>
+                <button class="btn-num" onclick="num('.')">.</button><button class="btn-num" onclick="num('0')">0</button><button class="btn-num" style="background:#f4f4f7;color:#000;" onclick="bs()">⌫</button>
+                <button class="btn-enter" onmousedown="event.preventDefault(); simularEnter();">ENTER / PRÓXIMO</button>
+            </div>
+        </div>
+        <div class="card">
+            <div class="char-pad">
+                <button class="btn-char" onclick="num('$')">$</button><button class="btn-char" onclick="num('/')">/</button><button class="btn-char" onclick="num('-')">-</button><button class="btn-char" onclick="num('_')">_</button>
+                <button class="btn-char" onclick="num('A')">A</button><button class="btn-char" onclick="num('B')">B</button><button class="btn-char" onclick="num('C')">C</button><button class="btn-char" style="grid-column: span 1; font-size:10px;" onclick="num(' ')">SPC</button>
+            </div>
+        </div>
+
+        <button class="side-btn" style="background:var(--danger); color:white; margin-top:auto; height: 45px;" onclick="sair()">SAIR</button>
+    </div>
+</div>
+
+<div id="modal-leituras" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:10000; padding:15px; box-sizing:border-box;">
+    <div class="card" style="height:100%; max-width: 600px; margin: auto; overflow:hidden; display: flex; flex-direction: column;">
+        <div class="title" style="font-size: 14px; padding: 10px;">HISTORICO DE LEITURAS</div>
+        <div style="flex:1; overflow-y:auto; border: 1px solid #eee; border-radius: 8px;">
+            <table id="tabela-leituras" style="width:100%; border-collapse:collapse; font-size:12px;">
+                <thead style="background:#f8f8f8; position:sticky; top:0; z-index: 1;">
+                    <tr>
+                        <th style="padding:10px; border-bottom:2px solid #ddd; text-align:left;">Estab</th>
+                        <th style="padding:10px; border-bottom:2px solid #ddd; text-align:left;">Deposito</th>
+                        <th style="padding:10px; border-bottom:2px solid #ddd; text-align:left;">Localizacao</th>
+                        <th style="padding:10px; border-bottom:2px solid #ddd; text-align:left;">Item</th>
+                        <th style="padding:10px; border-bottom:2px solid #ddd; text-align:left;">Lote</th>
+                        <th style="padding:10px; border-bottom:2px solid #ddd; text-align:right;">Qtd</th>
+                        <th style="padding:10px; border-bottom:2px solid #ddd; text-align:center;">Ação</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+        <button class="btn-gravar" style="height:50px; background:var(--danger); margin-top: 10px;" onclick="fecharModalLeituras()">FECHAR LISTA</button>
+    </div>
+</div>
+
+<div id="modal-senha" style="
+    display:none;
+    position:fixed;
+    top:0;left:0;
+    width:100%;height:100%;
+    background:rgba(0,0,0,0.85);
+    z-index:20000;
+    align-items:center;
+    justify-content:center;
+    ">
+
+        <div style="
+            background:white;
+            padding:20px;
+            border-radius:12px;
+            width:320px;
+            text-align:center;
+        ">
+
+            <h3>Senha Master</h3>
+
+            <input type="password"
+                   id="senha-master"
+                   readonly
+                   style="width:100%;padding:12px;font-size:22px;margin-bottom:15px;text-align:center;letter-spacing:4px;">
+
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+                <button onclick="digitarSenha('1')" class="btn-num">1</button>
+                <button onclick="digitarSenha('2')" class="btn-num">2</button>
+                <button onclick="digitarSenha('3')" class="btn-num">3</button>
+                <button onclick="digitarSenha('4')" class="btn-num">4</button>
+                <button onclick="digitarSenha('5')" class="btn-num">5</button>
+                <button onclick="digitarSenha('6')" class="btn-num">6</button>
+                <button onclick="digitarSenha('7')" class="btn-num">7</button>
+                <button onclick="digitarSenha('8')" class="btn-num">8</button>
+                <button onclick="digitarSenha('9')" class="btn-num">9</button>
+                <button onclick="apagarSenha()" style="background:#f4f4f7;color:#000;border-radius:12px;">⌫</button>
+                <button onclick="digitarSenha('0')" class="btn-num">0</button>
+                <button onclick="confirmarSenha()" style="background:#34C759;color:white;border-radius:12px;">OK</button>
+            </div>
+
+            <button onclick="fecharModalSenha()" 
+                    style="width:100%;margin-top:12px;padding:10px;background:#ccc;border:none;border-radius:8px;">
+                CANCELAR
+            </button>
+
+        </div>
+    </div>
+
+
+<script>
+    let db, focusEl;
+    const sequenciaCampos = ["scan_item", "num_lote", "in_p", "in_c", "qtd_total", "btn-salvar-final"];
+
+    // Inicialização do Banco
+    const request = indexedDB.open("DB_WEB360", 3);
+
+    request.onupgradeneeded = function (e) {
+
+        const db = e.target.result;
+
+        // ITENS
+        if (!db.objectStoreNames.contains("itens")) {
+            const store = db.createObjectStore("itens", {
+                keyPath: "pk",
+                autoIncrement: true
+            });
+
+            store.createIndex("idx_ean", "ean", { unique: false });
+            store.createIndex("idx_id", "id", { unique: false });
+            store.createIndex("idx_des", "des", { unique: false });
+        }
+
+        // MOVIMENTOS
+        if (!db.objectStoreNames.contains("movs")) {
+            db.createObjectStore("movs", {
+                keyPath: "pk",
+                autoIncrement: true
+            });
+        }
+
+        // LOCALIZAÇÕES
+        if (!db.objectStoreNames.contains("locs")) {
+            db.createObjectStore("locs", {
+                keyPath: "nome"
+            });
+        }
+    };
+
+    request.onsuccess = (e) => { 
+        db = e.target.result; 
+        document.getElementById('db-led').className = "status-db status-online"; 
+        carregarLocs(); 
+        const scan = document.getElementById('scan_item');
+              scan.focus();
+              scan.select();
+        document.getElementById('cod_estab').addEventListener('change', triggerAcumulado);
+        document.getElementById('dt_inv').addEventListener('change', triggerAcumulado);
+        document.getElementById('cod_dep').addEventListener('change', triggerAcumulado);
+        document.getElementById('num_lote').addEventListener('input', triggerAcumulado);
+        document.getElementById('cod_loc').addEventListener('change', triggerAcumulado);
+    };
+
+
+    // --- CORREÇÃO DEFINITIVA DO ENTER/TAB ---
+    // Escuta global que "rouba" o comando antes do navegador
+    window.addEventListener('keydown', function(e) {
+        if (e.key === "Enter" || e.keyCode === 13 || e.key === "Tab" || e.keyCode === 9) {
+            e.preventDefault(); // Impede o navegador de pular campo sozinho
+            e.stopImmediatePropagation(); // Impede outros scripts de interferirem
+            // Com a janela de confirmação aberta, ignora Enter/Tab (evita confirmar sem querer pelo leitor)
+            if (confirmacaoAberta()) return;
+            simularEnter();
+        }
+    }, true); // O 'true' é vital: captura o evento na descida
+
+
+    function simularEnter() {
+        // 1. Identifica qual campo tem o foco agora
+        let atual = focusEl || document.activeElement;
+        
+        // 2. Se estiver no campo de busca (Barra), executa a busca
+        if (atual.id === "scan_item") {
+            buscarItem();
+            return;
+        }
+
+        // 3. Define a sequência exata de pulo
+        const sequencia = [
+            "scan_item",
+            "num_lote",
+            "fact_p",
+            "in_p",
+            "in_c",
+            "qtd_total",
+            "btn-salvar-final"
+        ];
+
+        
+        // 4. Descobre a posição atual
+        let idx = sequencia.indexOf(atual.id);
+        
+        if (idx !== -1) {
+            let proximoIdx = idx + 1;
+            let proximoEl = document.getElementById(sequencia[proximoIdx]);
+
+            // 5. Se o próximo for o Lote e estiver desabilitado, pula para o próximo (Entrada Pallet)
+            if (sequencia[proximoIdx] === "num_lote" && proximoEl.disabled) {
+                proximoIdx++;
+                proximoEl = document.getElementById(sequencia[proximoIdx]);
+            }
+
+            // 6. Move o foco ou salva se chegou no fim
+            if (proximoEl) {
+                if (proximoEl.id === "btn-salvar-final") {
+                    salvar(); // Se o próximo for o botão, já executa o salvar
+                } else {
+                    proximoEl.focus();
+                    if (proximoEl.select) proximoEl.select();
+                    focusEl = proximoEl; // Atualiza nossa referência global de foco
+                }
+            }
+        } else {
+            // Fallback: Se o foco se perdeu, volta para o scan
+            document.getElementById('scan_item').focus();
+        }
+    }
+
+
+
+    function buscarItem() {
+
+        const input = document.getElementById('scan_item');
+        let barraOriginal = input.value.trim().toUpperCase();
+        if (!barraOriginal) return;
+
+        let loteDaBarra = "";
+
+        if (barraOriginal.includes("$")) {
+            const partes = barraOriginal.split("$");
+            barraOriginal = partes[0];
+            loteDaBarra = partes[1];
+        }
+
+        const barra13 = barraOriginal.length === 14 
+            ? barraOriginal.substring(1) 
+            : barraOriginal;
+
+        const tx = db.transaction(['itens'], 'readonly');
+        const store = tx.objectStore('itens');
+
+        store.getAll().onsuccess = (ev) => {
+
+            const lista = ev.target.result;
+
+            const encontrado = lista.find(i => {
+
+                if (!i.ean) return false;
+
+                const eanBanco = i.ean.toUpperCase();
+
+                const eanBanco13 = eanBanco.length === 14
+                    ? eanBanco.substring(1)
+                    : eanBanco;
+
+                return (
+                    i.id === barraOriginal ||
+                    eanBanco === barraOriginal ||
+                    eanBanco13 === barraOriginal ||
+                    eanBanco === barra13 ||
+                    eanBanco13 === barra13
+                );
+            });
+
+            if (encontrado) {
+                processarItem(encontrado, loteDaBarra);
+            } else {
+                mostrarAlerta("Item não cadastrado!");
+                input.value = "";
+                input.focus();
+            }
+        };
+    }
+
+
+    function processarItem(r, loteSugerido) {
+            document.getElementById('cod_item').value = r.id;
+            document.getElementById('des_item').value = r.des;
+            document.getElementById('cod_um').value = r.um;
+            document.getElementById('fact_p').value = formatarNumeroInteligente(r.fP || 0);
+            document.getElementById('fact_c').value = formatarNumeroInteligente(r.fC || 0);
+            
+            const lEl = document.getElementById('num_lote');
+            lEl.disabled = (r.indLote != 1);
+            lEl.style.background = (r.indLote == 1) ? "#FFF" : "#EBEBEB";
+            lEl.value = loteSugerido || ""; 
+            
+            atualizarAcumulado();
+            
+            setTimeout(() => {
+                if (r.indLote == 1 && !loteSugerido) {
+                    document.getElementById('num_lote').focus();
+                } else {
+                    document.getElementById('in_p').focus();
+                }
+            }, 100);
+        }
+
+
+
+    function calc() {
+        const fp = parseFloat(document.getElementById('fact_p').value.replace(',', '.')) || 0;
+        const fc = parseFloat(document.getElementById('fact_c').value.replace(',', '.')) || 0;
+        const ip = parseFloat(document.getElementById('in_p').value) || 0;
+        const ic = parseFloat(document.getElementById('in_c').value) || 0;
+            
+        const total = (ip * fp) + ic; // Criada a variável total que faltava
+        const elTotal = document.getElementById('qtd_total');
+
+        elTotal.value = formatarNumeroInteligente(total);
+
+        // Lógica de cor: Negativo = Amarelo | Positivo/Zero = Branco
+        elTotal.style.color = (total < 0) ? "yellow" : "white";
+    }
+
+    function salvar() {
+        // 1. Captura de valores e referências
+        const item = document.getElementById('cod_item').value;
+        const estab = document.getElementById('cod_estab').value.trim();
+        const data = document.getElementById('dt_inv').value;
+        const dep = document.getElementById('cod_dep').value;
+        const loc = document.getElementById('cod_loc').value;
+        const lote = document.getElementById('num_lote').value.trim();
+        const isLoteObrigatorio = !document.getElementById('num_lote').disabled; // Verifica se o campo está ativo
+        const qtdNum = parseFloat(document.getElementById('qtd_total').value) || 0;
+
+        // 2. VALIDAÇÕES
+        let erros = [];
+
+        if (!item) erros.push("- Selecione um ITEM válido.");
+        if (!estab) erros.push("- Preencha o ESTABELECIMENTO.");
+        if (!data) erros.push("- Informe a DATA do inventário.");
+        if (!dep) erros.push("- Selecione o DEPÓSITO.");
+        
+        // NOVA REGRA: Validação de Lote
+        if (isLoteObrigatorio && !lote) {
+            erros.push("- Este item é CONTROLADO POR LOTE. Informe o lote.");
+        }
+
+        if (qtdNum === 0) {
+            erros.push("- A QUANTIDADE LIDA não pode ser 0.");
+        }
+
+        // 3. BLOQUEIO SE HOUVER ERROS
+        if (erros.length > 0) {
+            if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
+            mostrarAlerta("⚠️ ERRO DE VALIDAÇÃO:\n\n" + erros.join("\n"));
+            
+            // Foco inteligente para correção
+            if (isLoteObrigatorio && !lote) {
+                document.getElementById('num_lote').focus();
+            } else if (qtdNum === 0) {
+                document.getElementById('in_p').focus();
+            }
+            return; 
+        }
+
+        // 4. GRAVAÇÃO
+        const tx = db.transaction(['movs'], 'readwrite');
+        tx.objectStore('movs').add({
+            estab: estab,
+            data_inv: data,
+            dep: dep,
+            loc: loc,
+            item: item,
+            lote: lote.toUpperCase(),
+            qtd: qtdNum.toFixed(3)
+        });
+
+        tx.oncomplete = () => {
+            document.getElementById('msg-sucesso').style.display = 'block';
+            setTimeout(() => document.getElementById('msg-sucesso').style.display = 'none', 800);
+            limparColColeta();
+        };
+    }
+
+
+    function limparColColeta() {
+        ['cod_item','des_item','num_lote'].forEach(id => 
+            document.getElementById(id).value = ""
+        );
+
+        document.getElementById('in_p').value = "0";
+        document.getElementById('in_c').value = "0";
+        document.getElementById('fact_p').value = "0";
+        document.getElementById('fact_c').value = "0";
+        document.getElementById('qtd_total').value = "0";
+        document.getElementById('qtd_acum').value = "0";
+
+        const scan = document.getElementById('scan_item');
+        scan.value = "";
+        
+        setTimeout(() => {
+            scan.focus();
+            scan.select();
+        }, 100);
+    }
+
+
+    // Teclado Virtual da Tela
+        function num(n) { 
+            let el = focusEl || document.activeElement;
+
+            if (el && el.tagName === 'INPUT' && !el.readOnly && !el.disabled) {
+
+                const isTotal = el.id === "qtd_total";
+
+                // Verifica se todo o texto está selecionado
+                const tudoSelecionado = el.selectionStart === 0 && el.selectionEnd === el.value.length;
+
+                if (isTotal && (tudoSelecionado || el.value === "0")) {
+                    // Substitui totalmente
+                    el.value = n;
+                } else if (el.id.startsWith('in_') && el.value === "0") {
+                    el.value = n;
+                } else {
+                    el.value += n;
+                }
+
+                if (el.id.startsWith('in_')) {
+                    calc();
+                }
+            }
+        }
+
+
+        function bs() { 
+            let el = focusEl || document.activeElement;
+            if (el && el.tagName === 'INPUT' && !el.readOnly && !el.disabled) {
+                el.value = el.value.slice(0, -1);
+                if (el.value === "") el.value = el.id.startsWith('in_') ? "0" : "";
+                if (el.id.startsWith('in_')) {
+                    calc();
+                }
+            }
+        }
+
+
+    // Gerenciador de Foco para Coletores
+    document.addEventListener('focusin', (e) => { 
+        if (e.target.tagName === 'INPUT') { 
+            focusEl = e.target;
+            
+            if(e.target.id === "scan_item") {
+                // O select é crucial para o scanner substituir o texto anterior
+                setTimeout(() => {
+                    e.target.select();
+                }, 50);
+            }
+        } 
+    });
+
+    // Trava de toque que não bloqueia a entrada de dados
+    document.getElementById('scan_item').addEventListener('touchend', function(e) {
+        // Foca manualmente mas não impede o comportamento padrão do input
+        this.focus();
+        // Esconde o teclado caso ele tente subir (comum em algumas versões do Android)
+        if (window.navigator && window.navigator.hideKeyboard) {
+            window.navigator.hideKeyboard();
+        }
+    });
+
+
+    function inverterSinal() { 
+        let el = document.getElementById('qtd_total'); 
+        let valorAtual = parseFloat(el.value.replace(',', '.')) || 0;
+        let novoValor = valorAtual * -1;
+
+        // Usa o formatador inteligente (sem forçar casas)
+        el.value = formatarNumeroInteligente(novoValor);
+
+        // Atualiza a cor
+        el.style.color = (novoValor < 0) ? "yellow" : "white";
+    }
+
+
+    function carregarLocs() {
+        const tx = db.transaction(['locs'], 'readwrite');
+        ["","PAV01", "PAV02", "PAV03", "PAV04", "PAV05", "PAV06", "PAV07", "PAV08", "PAV09"].forEach(l => tx.objectStore('locs').put({ nome: l }));
+        tx.oncomplete = () => {
+            db.transaction(['locs']).objectStore('locs').getAll().onsuccess = (e) => {
+                const s = document.getElementById('cod_loc'); s.innerHTML = '';
+                e.target.result.forEach(l => s.innerHTML += `<option value="${l.nome}">${l.nome}</option>`);
+            };
+        };
+    }
+
+    function atualizarAcumulado() {
+        const item = document.getElementById('cod_item').value;
+        const lote = document.getElementById('num_lote').value.trim().toUpperCase();
+        const dep = document.getElementById('cod_dep').value;
+        const loc = document.getElementById('cod_loc').value;
+        const estab = document.getElementById('cod_estab').value.trim();
+        const data = document.getElementById('dt_inv').value;
+
+        // Se não tiver item selecionado, o acumulado é zero
+        if (!item) {
+            document.getElementById('qtd_acum').value = "0";
+            return;
+        }
+
+        const tx = db.transaction(['movs'], 'readonly');
+        const store = tx.objectStore('movs');
+
+        store.getAll().onsuccess = (e) => {
+            const registros = e.target.result;
+            
+            // Filtro Total: Garante que a soma é exclusiva deste cenário de contagem
+            const filtrados = registros.filter(m => 
+                m.item === item && 
+                m.lote === lote && 
+                m.dep === dep && 
+                m.loc === loc &&
+                m.estab === estab &&
+                m.data_inv === data // ou m.data se o seu objeto no banco usar essa chave
+            );
+
+            const soma = filtrados.reduce((acc, curr) => acc + parseFloat(curr.qtd), 0);
+            document.getElementById('qtd_acum').value = formatarNumeroInteligente(soma);
+        };
+    }
+
+    function triggerAcumulado() { if (document.getElementById('cod_item').value) atualizarAcumulado(); }
+
+
+    // Importação de CSV
+    document.getElementById("file-input").addEventListener("change", function (e) {
+
+        const overlay = document.getElementById("loading-overlay");
+        overlay.style.display = "flex";
+
+        const file = e.target.files[0];
+        if (!file) {
+            overlay.style.display = "none";
+            return;
+        }
+
+        const reader = new FileReader();
+
+        reader.onload = function (ev) {
+
+            const tx = db.transaction(["itens"], "readwrite");
+            const store = tx.objectStore("itens");
+
+            const linhas = ev.target.result.split(/\r?\n/);
+
+            let contador = 0;
+
+            linhas.forEach((line) => {
+
+                if (!line.trim()) return;
+
+                const p = line.split(";");
+                if (p.length < 7) return;
+
+                let id = (p[0] || "").trim().replace(/"/g, "");
+                if (id.toUpperCase() === "IT-CODIGO") return;
+
+                let des = (p[1] || "").trim().replace(/"/g, "");
+                let um = (p[2] || "").trim().replace(/"/g, "");
+                let ind = parseInt(p[3]) || 0;
+
+                let ean = (p[4] || "")
+                    .trim()
+                    .replace(/"/g, "")
+                    .replace(/\s+/g, "")
+                    .toUpperCase();
+
+                let fP = parseFloat((p[5] || "0").replace(",", ".")) || 0;
+                let fC = parseFloat((p[6] || "0").replace(",", ".")) || 0;
+
+                store.add({
+                    id: id,
+                    des: des,
+                    um: um,
+                    indLote: ind,
+                    ean: ean,
+                    fP: fP,
+                    fC: fC
+                });
+
+                contador++;
+            });
+
+            tx.oncomplete = function () {
+                overlay.style.display = "none";
+                mostrarAlerta("Importação concluída! Registros: " + contador);
+            };
+
+            tx.onerror = function (err) {
+                overlay.style.display = "none";
+                console.error(err);
+                mostrarAlerta("Erro na importação.");
+            };
+        };
+
+        reader.readAsText(file, "UTF-8");
+    });
+
+
+    function exportar() {
+        db.transaction(['movs']).objectStore('movs').getAll().onsuccess = (e) => {
+            const registros = e.target.result;
+            if (!registros || registros.length === 0) {
+                mostrarAlerta("Nenhum registro para exportar.");
+                return;
+            }
+
+            // Agrupa registros por DEP|LOC|ITEM|LOTE
+            const agrupado = {};
+            registros.forEach(r => {
+                const chave = `${r.dep}|${r.loc}|${r.item}|${r.lote || ''}`;
+                if (!agrupado[chave]) agrupado[chave] = { dep: r.dep, loc: r.loc, cont: 1, item: r.item, lote: r.lote || '', total: 0 };
+                agrupado[chave].total += parseFloat(r.qtd) || 0;
+            });
+
+            // Monta CSV
+            let csv = "";
+            Object.values(agrupado).forEach(r => {
+                let qtdFormatada = r.total.toFixed(3).replace('.', ',').replace(/\,?0+$/, '');
+                csv += `${r.dep};${r.loc};${r.cont};${r.item};${r.lote};${qtdFormatada}\n`;
+            });
+
+            const fileName = `AURORA_INVENTARIO_${Date.now()}.csv`;
+
+            try {
+                if (window.FullyKiosk && FullyKiosk.saveFile) {
+                    // Base64 para Fully Kiosk
+                    const csvBase64 = btoa(unescape(encodeURIComponent(csv)));
+
+                    // Salva na pasta Download do dispositivo
+                    FullyKiosk.saveFile("Download/" + fileName, csvBase64, "text/csv", function(success){
+                        if(success){
+                            mostrarAlerta("✅ CSV exportado com sucesso em: Download/" + fileName);
+                        } else {
+                            mostrarAlerta("❌ Falha ao salvar CSV no Fully Kiosk");
+                        }
+                    });
+
+                } else {
+                    // Fallback navegador
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                    const link = document.createElement('a');
+                    link.href = URL.createObjectURL(blob);
+                    link.download = fileName;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+                }
+            } catch (err) {
+                mostrarAlerta("Erro ao exportar CSV: " + err.message);
+            }
+        };
+    }
+
+
+    function resetarBanco() {
+        abrirModalSenha();
+    }
+
+    function abrirModalSenha() {
+    document.getElementById("modal-senha").style.display = "flex";
+    document.getElementById("senha-master").value = "";
+}
+
+    function fecharModalSenha() {
+        document.getElementById("modal-senha").style.display = "none";
+    }
+
+    function digitarSenha(numero) {
+        const input = document.getElementById("senha-master");
+        input.value += numero;
+    }
+
+    function apagarSenha() {
+        const input = document.getElementById("senha-master");
+        input.value = input.value.slice(0, -1);
+    }
+
+    function confirmarSenha() {
+        const senha = document.getElementById("senha-master").value;
+
+        if (senha === "19311931") {
+            fecharModalSenha();
+            confirmar("ATENÇÃO: Apagar todos os dados?", "APAGAR", () => {
+
+                if (db) db.close(); // 🔹 fecha a conexão atual
+
+                const req = indexedDB.deleteDatabase("DB_WEB360");
+
+                req.onsuccess = () => {
+                    mostrarAlerta("Banco apagado com sucesso!");
+                    // 🔹 Aguarda alguns ms antes de reload
+                    setTimeout(() => location.reload(), 100);
+                };
+
+                req.onerror = () => mostrarAlerta("Erro ao apagar banco.");
+                req.onblocked = () => mostrarAlerta("O banco não pode ser apagado porque ainda está aberto em outra aba ou script.");
+            });
+        } else {
+            mostrarAlerta("Senha incorreta!");
+            if (navigator.vibrate) navigator.vibrate([100,50,100]);
+            document.getElementById("senha-master").value = "";
+        }
+    }
+
+    function abrirModalLeituras() {
+        const tbody = document.querySelector('#tabela-leituras tbody');
+        tbody.innerHTML = "<tr><td colspan='7' style='text-align:center; padding:20px;'>Carregando...</td></tr>";
+        document.getElementById('modal-leituras').style.display = 'block';
+
+        const tx = db.transaction(['movs'], 'readonly');
+        const store = tx.objectStore('movs');
+
+        store.getAll().onsuccess = (e) => {
+            const registros = e.target.result;
+            tbody.innerHTML = "";
+
+            if (registros.length === 0) {
+                tbody.innerHTML = "<tr><td colspan='7' style='text-align:center; padding:20px;'>Nenhuma leitura no banco.</td></tr>";
+                return;
+            }
+
+            // Exibe do mais novo para o mais antigo
+            registros.reverse().forEach(reg => {
+                const tr = document.createElement('tr');
+                // Regra da cor amarela para negativos na lista (usando fundo escuro na célula para destaque)
+                const estiloQtd = parseFloat(reg.qtd) < 0 ? "background: #fff9c4; color: #b71c1c; font-weight: bold;" : "";
+                
+                tr.innerHTML = `
+                    <td style="padding:10px; border-bottom:1px solid #eee;">${reg.estab}</td>
+                    <td style="padding:10px; border-bottom:1px solid #eee;">${reg.dep}</td>
+                    <td style="padding:10px; border-bottom:1px solid #eee;">${reg.loc}</td>
+                    <td style="padding:10px; border-bottom:1px solid #eee;">${reg.item}</td>
+                    <td style="padding:10px; border-bottom:1px solid #eee;">${reg.lote || '-'}</td>
+                    <td style="padding:10px; border-bottom:1px solid #eee; text-align:right; ${estiloQtd}">${formatarNumeroInteligente(reg.qtd)}</td>
+                    <td style="padding:10px; border-bottom:1px solid #eee; text-align:center;">
+                        <button onclick="excluirLinha(${reg.pk})" style="border:none; background:none; font-size:18px; cursor:pointer;">🗑️</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        };
+    }
+
+    function fecharModalLeituras() {
+        document.getElementById('modal-leituras').style.display = 'none';
+        const scan = document.getElementById('scan_item');
+              scan.focus();
+              scan.select();
+    }
+
+    function excluirLinha(pk) {
+        confirmar("Excluir esta leitura permanentemente?", "EXCLUIR", () => {
+            const tx = db.transaction(['movs'], 'readwrite');
+            tx.objectStore('movs').delete(pk);
+            tx.oncomplete = () => {
+                abrirModalLeituras(); // Recarrega a lista
+                if(document.getElementById('cod_item').value) atualizarAcumulado();
+            };
+        });
+    }
+
+    // ---------- JANELA DE CONFIRMAÇÃO PRÓPRIA ----------
+    let acaoConfirmada = null;
+
+    function confirmar(msg, textoOk, aoConfirmar) {
+        document.getElementById("confirm-message").innerText = msg;
+        document.getElementById("confirm-ok").innerText = textoOk || "CONFIRMAR";
+        acaoConfirmada = aoConfirmar;
+        document.getElementById("custom-confirm").style.display = "flex";
+    }
+
+    function confirmacaoAberta() {
+        return document.getElementById("custom-confirm").style.display === "flex";
+    }
+
+    function responderConfirmacao(ok) {
+        document.getElementById("custom-confirm").style.display = "none";
+        const acao = acaoConfirmada;
+        acaoConfirmada = null;
+        if (ok && acao) acao();
+    }
+
+    function sair() {
+        confirmar("Sair do inventário?", "SAIR", () => {
+            window.close();
+            // Navegadores só deixam fechar abas abertas por script; se continuou aberta, avisa
+            setTimeout(() => {
+                if (!window.closed) mostrarAlerta("Os dados estão salvos.\nFeche a aba pelo próprio navegador.");
+            }, 300);
+        });
+    }
+
+    function formatarNumeroInteligente(valor) {
+        let num = parseFloat(valor);
+        if (isNaN(num)) return "0";
+
+        if (Number.isInteger(num)) {
+            return num.toString(); // Sem decimal
+        }
+
+        return num.toFixed(3).replace(/\.?0+$/, '');
+    }
+
+    document.addEventListener('focusin', function(e) {
+        if (e.target.tagName === 'INPUT' && 
+            !e.target.readOnly && 
+            !e.target.disabled) {
+
+            setTimeout(() => {
+                e.target.select();
+            }, 50);
+        }
+    });
+
+
+    // ---------- TELA CHEIA / ALTURA REAL DA TELA ----------
+    function elementoTelaCheia() {
+        return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+
+    function modoStandalone() {
+        return window.matchMedia('(display-mode: fullscreen)').matches ||
+               window.matchMedia('(display-mode: standalone)').matches ||
+               window.navigator.standalone === true;
+    }
+
+    // Ajusta a altura do app à área visível real (corrige o "meio termo" entre maximizar e minimizar)
+    function ajustarAltura() {
+        document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px');
+        window.scrollTo(0, 0);
+    }
+
+    function atualizarBotaoTela() {
+        const btn = document.getElementById("btn-fullscreen");
+        const el = document.documentElement;
+        const suportado = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (!suportado || modoStandalone()) { btn.style.display = "none"; return; }
+        btn.innerText = elementoTelaCheia() ? "Minimizar Tela" : "Maximizar Tela";
+    }
+
+    function toggleFullscreen() {
+        const el = document.documentElement;
+        let p;
+        if (!elementoTelaCheia()) {
+            if (el.requestFullscreen) p = el.requestFullscreen({ navigationUI: "hide" });
+            else if (el.webkitRequestFullscreen) p = el.webkitRequestFullscreen();
+        } else {
+            if (document.exitFullscreen) p = document.exitFullscreen();
+            else if (document.webkitExitFullscreen) p = document.webkitExitFullscreen();
+        }
+        if (p && p.catch) p.catch(() => {});
+        // O texto do botão é atualizado pelo evento fullscreenchange (estado real)
+    }
+
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev =>
+        document.addEventListener(ev, () => {
+            atualizarBotaoTela();
+            // aguarda o navegador terminar a transição antes de medir
+            setTimeout(ajustarAltura, 50);
+            setTimeout(ajustarAltura, 300);
+        })
+    );
+    window.addEventListener('resize', ajustarAltura);
+    window.addEventListener('orientationchange', () => setTimeout(ajustarAltura, 300));
+    ajustarAltura();
+    atualizarBotaoTela();
+
+    // ---------- MODO OFFLINE ----------
+    // Só funciona quando o app é aberto por http/https (não por arquivo/content://)
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('sw.js').catch(err => console.warn('Offline indisponível:', err));
+        });
+    }
+
+    // Pede ao navegador para NÃO apagar as leituras quando o tablet ficar sem espaço
+    if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persisted().then(jaPersistente => {
+            if (!jaPersistente) navigator.storage.persist().catch(() => {});
+        });
+    }
+
+
+    function mostrarAlerta(msg) {
+        document.getElementById("alert-message").innerText = msg;
+        document.getElementById("custom-alert").style.display = "flex";
+    }
+
+    function fecharAlerta() {
+        document.getElementById("custom-alert").style.display = "none";
+    }
+
+
+</script>
+</body>
+</html>
